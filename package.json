@@ -1,0 +1,53 @@
+{
+	"name": "@tp/tp-restructuredtext",
+	"version": "1.0.0",
+	"description": "Asynchronous reStructuredText parser for the browser, built on Pyodide and Docutils.",
+	"type": "module",
+	"main": "./dist/tp-restructuredtext.js",
+	"types": "./dist/restructuredtext.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/restructuredtext.d.ts",
+			"import": "./dist/tp-restructuredtext.js"
+		},
+		"./extensions/web-component": {
+			"types": "./dist/extensions/web-component.d.ts",
+			"import": "./dist/extensions/web-component.js"
+		},
+		"./renderers/rstviewer": {
+			"types": "./dist/renderers/rstviewer.d.ts",
+			"import": "./dist/renderers/rstviewer.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md"
+	],
+	"scripts": {
+		"dev": "vite dev",
+		"build": "tsc --noEmit && vite build && tsc --emitDeclarationOnly",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"preview": "vite preview",
+		"prepublishOnly": "pnpm test && pnpm typecheck && pnpm build"
+	},
+	"keywords": [
+		"restructuredtext",
+		"docutils",
+		"pyodide",
+		"documentation",
+		"web-components"
+	],
+	"license": "MIT",
+	"devDependencies": {
+		"@biomejs/biome": "^2.5.5",
+		"@types/node": "^26.1.2",
+		"glob": "^13.0.6",
+		"rolldown": "^1.2.0",
+		"typescript": "^7.0.2",
+		"vite": "^8.1.5",
+		"vitest": "^4.1.10"
+	}
+}
