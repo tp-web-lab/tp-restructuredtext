@@ -3,6 +3,14 @@
 Asynchronous reStructuredText parser for the browser, built on Pyodide and
 Docutils.
 
+Mathematics uses the MathJax 4 SVG runtime shared with `@tp/tp-markdown`.
+The parser emits TeX formulas by default
+(`math_output: "MathJax https://cdn.jsdelivr.net/npm/mathjax@4/tex-svg.js"`);
+explicit Docutils settings, including MathML output, remain supported.
+Call `await renderRestructuredTextMath(root)` after inserting the generated HTML,
+or on a template's content before connecting custom elements. This function is
+exported by `@tp/tp-restructuredtext`; the built-in RST viewer calls it automatically.
+
 ```ts
 import { TpRestructuredTextParser } from '@tp/tp-restructuredtext';
 

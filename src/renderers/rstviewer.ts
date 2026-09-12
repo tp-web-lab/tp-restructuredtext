@@ -1,4 +1,5 @@
 import { TpRestructuredTextParser } from "../parser.js";
+import { renderRestructuredTextMath } from "./math.js";
 
 export interface RstViewerRuntimeOptions {
 	parser?: TpRestructuredTextParser;
@@ -121,7 +122,10 @@ async function hydrate(
 		if (mode.value === "html") {
 			outputPane.replaceChildren(createCodeBlock(html, "html"));
 		} else {
-			outputPane.innerHTML = html;
+			const template = document.createElement("template");
+			template.innerHTML = html;
+			await renderRestructuredTextMath(template.content);
+			outputPane.replaceChildren(template.content);
 			if (element.dataset.rstviewerAllowScript === "true")
 				executeScripts(outputPane);
 		}

@@ -41,6 +41,9 @@
 		"web-components"
 	],
 	"license": "MIT",
+	"dependencies": {
+		"@tp/tp-markdown": "workspace:*"
+	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.5",
 		"@types/node": "^26.1.2",

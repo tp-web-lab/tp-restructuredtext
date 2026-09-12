@@ -38,6 +38,7 @@ export default defineConfig({
 		},
 		outDir: resolve(import.meta.dirname, "dist"),
 		rolldownOptions: {
+			external: [/^@tp\/tp-markdown(?:\/|$)/],
 			output: {
 				format: "es",
 				entryFileNames: (chunk: PreRenderedChunk) =>

@@ -131,6 +131,8 @@ export class TpRestructuredTextParser {
 				raw_enabled: true,
 				file_insertion_enabled: false,
 				syntax_highlight: "none",
+				math_output:
+					"MathJax https://cdn.jsdelivr.net/npm/mathjax@4/tex-svg.js",
 				...options.settings,
 			};
 			const componentNames =
@@ -174,7 +176,9 @@ export class TpRestructuredTextParser {
 	}
 
 	/** Converts source and returns its HTML, syntax tree, and optional doctest result. */
-	public async renderDocument(source: string): Promise<TpRestructuredTextResult> {
+	public async renderDocument(
+		source: string,
+	): Promise<TpRestructuredTextResult> {
 		return this.process(source);
 	}
 

@@ -3,11 +3,11 @@ export {
 	findWebComponentRoles,
 } from "./extensions/web-component.js";
 export {
+	type TpRestructuredTextDoctestBlockResult,
+	type TpRestructuredTextDoctestResult,
 	type TpRestructuredTextNode,
 	type TpRestructuredTextOptions,
 	TpRestructuredTextParser,
-	type TpRestructuredTextDoctestBlockResult,
-	type TpRestructuredTextDoctestResult,
 	type TpRestructuredTextResult,
 } from "./parser.js";
 export {
@@ -18,6 +18,8 @@ export {
 } from "./renderers/rstviewer.js";
 
 import { TpRestructuredTextParser } from "./parser.js";
+
+export { renderRestructuredTextMath } from "./renderers/math.js";
 
 const defaultParser = new TpRestructuredTextParser();
 
