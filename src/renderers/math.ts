@@ -1,12 +1,15 @@
-/** Renders Docutils TeX formulas with the MathJax 4 SVG runtime shared with Markdown. */
+/** Renders Docutils TeX and explicit AsciiMath with the shared MathJax 4 SVG runtime. */
 export async function renderRestructuredTextMath(
 	root: ParentNode,
 ): Promise<void> {
-	const formulas = root.querySelectorAll<HTMLElement>(".math");
+	const formulas = root.querySelectorAll<HTMLElement>(
+		".math, [data-mathjax-tex], [data-mathjax-asciimath]",
+	);
 	if (formulas.length === 0) return;
 	for (const formula of formulas) {
 		if (
 			formula.hasAttribute("data-mathjax-tex") ||
+			formula.hasAttribute("data-mathjax-asciimath") ||
 			formula.querySelector("math, mjx-container")
 		)
 			continue;

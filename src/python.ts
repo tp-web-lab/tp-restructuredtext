@@ -5,14 +5,57 @@ import re
 import doctest
 from io import StringIO
 
-from docutils import nodes
+from docutils import nodes, utils
 from docutils.core import publish_doctree, publish_parts
+from docutils.writers.html5_polyglot import HTMLTranslator, Writer
 from docutils.parsers.rst import Directive, directives, roles
+from docutils.parsers.rst.directives.body import MathBlock
 
 source = tp_rst_source
 settings = json.loads(tp_rst_settings)
 component_names = json.loads(tp_rst_component_names)
 component_role_names = json.loads(tp_rst_component_role_names)
+
+# Keep native Docutils semantics (including MathML overrides) for LaTeX.
+roles.register_local_role("latexmath", roles.math_role)
+directives.register_directive("latexmath", MathBlock)
+
+
+def asciimath_node(rawtext, text, display, options):
+    tag = "div" if display else "span"
+    options = dict(options)
+    if "class" in options:
+        options["classes"] = options.pop("class")
+    attributes = serialize_attributes({
+        **options,
+        "data-mathjax-asciimath": text,
+        "data-mathjax-display": str(display).lower(),
+    })
+    return nodes.raw(rawtext, f"<{tag}{attributes}></{tag}>", format="html")
+
+
+def asciimath_role(name, rawtext, text, lineno, inliner, options=None, content=None):
+    return [asciimath_node(rawtext, utils.unescape(text, restore_backslashes=True), False, options or {})], []
+
+
+asciimath_role.options = {"class": directives.class_option}
+roles.register_local_role("asciimath", asciimath_role)
+
+
+class AsciiMathDirective(Directive):
+    has_content = True
+    optional_arguments = 1
+    final_argument_whitespace = True
+    option_spec = {"class": directives.class_option}
+
+    def run(self):
+        if not self.arguments:
+            self.assert_has_content()
+        text = "\\n".join(self.arguments + list(self.content))
+        return [asciimath_node(self.block_text, text, True, self.options)]
+
+
+directives.register_directive("asciimath", AsciiMathDirective)
 
 VOID_ELEMENTS = {
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
@@ -182,10 +225,23 @@ def node_to_data(node):
     return data
 
 
+class FragmentHTMLTranslator(HTMLTranslator):
+    def depart_document(self, node):
+        super().depart_document(node)
+        # Omit only the document wrapper appended by Docutils. Keep titles,
+        # document information, decorations, and any author-provided main tag.
+        self.html_body = (
+            self.body_prefix[1:-1] + self.body_pre_docinfo + self.docinfo
+            + self.body + self.body_suffix[1:-1]
+        )
+
+
+fragment_writer = Writer()
+fragment_writer.translator_class = FragmentHTMLTranslator
 document = publish_doctree(source=source, settings_overrides=settings)
 html_output = publish_parts(
     source=source,
-    writer_name="html5",
+    writer=fragment_writer,
     settings_overrides={**settings, "output_encoding": "unicode"},
 )["html_body"]
 

@@ -8,6 +8,34 @@ vi.mock("@tp/tp-markdown/markdown/renderers/math", () => ({
 }));
 beforeEach(() => render.mockClear());
 
+it("renders standalone inline and block AsciiMath without converting it to TeX", async () => {
+	const root = document.createElement("template");
+	root.innerHTML =
+		'<span data-mathjax-asciimath="sqrt(x)" data-mathjax-display="false"></span><div data-mathjax-asciimath="1/(cos(x))^2" data-mathjax-display="true"></div>';
+	await renderRestructuredTextMath(root.content);
+	expect(render).toHaveBeenCalledWith(root.content);
+	expect(root.content.querySelector("[data-mathjax-tex]")).toBeNull();
+	expect(
+		root.content.querySelector("span")?.getAttribute("data-mathjax-asciimath"),
+	).toBe("sqrt(x)");
+	expect(
+		root.content.querySelector("div")?.getAttribute("data-mathjax-display"),
+	).toBe("true");
+	await renderRestructuredTextMath(root.content);
+	expect(
+		root.content.querySelector("span")?.getAttribute("data-mathjax-asciimath"),
+	).toBe("sqrt(x)");
+});
+
+it("passes pre-normalized TeX markers to the shared renderer without requiring a math class", async () => {
+	const root = document.createElement("div");
+	root.innerHTML =
+		'<span data-mathjax-tex="x^2" data-mathjax-display="false"></span>';
+	await renderRestructuredTextMath(root);
+	expect(render).toHaveBeenCalledWith(root);
+	expect(root.firstElementChild?.getAttribute("data-mathjax-tex")).toBe("x^2");
+});
+
 it("renders Docutils inline and display formulas through the shared MathJax 4 runtime", async () => {
 	const root = document.createElement("template");
 	root.innerHTML =
