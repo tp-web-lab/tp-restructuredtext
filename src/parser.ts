@@ -1,3 +1,4 @@
+import { reportToolLoaded } from "@tp/tp-utilities";
 import {
 	findWebComponentDirectives,
 	findWebComponentRoles,
@@ -82,7 +83,11 @@ async function getRuntime(
 		const loadPyodide = window.loadPyodide as LoadPyodide | undefined;
 		if (loadPyodide === undefined)
 			throw new Error("Pyodide did not initialize.");
-		return loadPyodide({ indexURL: options.indexURL ?? DEFAULT_INDEX_URL });
+		const runtime = await loadPyodide({
+			indexURL: options.indexURL ?? DEFAULT_INDEX_URL,
+		});
+		reportToolLoaded("pyodide", "Pyodide", runtime.version);
+		return runtime;
 	})();
 
 	return runtimePromise;
@@ -125,6 +130,8 @@ export class TpRestructuredTextParser {
 				"pygments",
 				...(options.packages ?? []),
 			]);
+			for (const name of ["docutils", "pygments", ...(options.packages ?? [])])
+				reportToolLoaded(`python-${name}`, name);
 			const settings = {
 				report_level: 2,
 				halt_level: 5,

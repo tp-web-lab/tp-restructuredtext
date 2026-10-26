@@ -4,6 +4,7 @@ export interface PyProxy {
 }
 
 export interface PyodideInterface {
+	version?: string;
 	loadPackage(packages: string | string[]): Promise<void>;
 	runPythonAsync(code: string): Promise<unknown>;
 	globals: {

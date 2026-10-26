@@ -42,7 +42,8 @@
 	],
 	"license": "MIT",
 	"dependencies": {
-		"@tp/tp-markdown": "workspace:*"
+		"@tp/tp-markdown": "workspace:*",
+		"@tp/tp-utilities": "workspace:*"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.5",
