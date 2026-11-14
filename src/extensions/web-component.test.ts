@@ -66,7 +66,7 @@ describe("findWebComponentDirectives", () => {
 		]);
 	});
 
-	it("keeps non-HTML native Docutils directives and prioritizes HTML tags", () => {
+	it("preserves native Docutils directives when their names overlap HTML", () => {
 		const source = `
 .. code-block:: javascript
 
@@ -77,13 +77,32 @@ describe("findWebComponentDirectives", () => {
 .. figure:: image.png
 
 .. table:: Values
+
+.. meta::
+   :description lang=en: Demo
+
+.. section-numbering::
+
+.. code:: python
+
+.. header:: Header
+
+.. footer:: Footer
+
+.. title:: Document title
 `;
 
-		expect(findWebComponentDirectives(source)).toEqual(["figure", "table"]);
+		expect(findWebComponentDirectives(source)).toEqual([]);
 	});
 });
 
 describe("findWebComponentRoles", () => {
+	it("preserves native interpreted roles and their derived roles", () => {
+		const source =
+			":title-reference:`A book` :pep-reference:`287` :rfc-reference:`2822` :code:`x`\n.. role:: js(code)\n   :language: javascript";
+		expect(findWebComponentRoles(source)).toEqual([]);
+	});
+
 	it("finds direct roles and component bases in role definitions", () => {
 		const source = `
 :tp-badge:\`Ready\`
@@ -95,7 +114,7 @@ describe("findWebComponentRoles", () => {
 :strong:\`Native inline element\`
 `;
 
-		expect(findWebComponentRoles(source)).toEqual(["tp-badge", "strong"]);
+		expect(findWebComponentRoles(source)).toEqual(["tp-badge"]);
 	});
 
 	it("finds phrasing, embedded, ruby, and void HTML roles", () => {

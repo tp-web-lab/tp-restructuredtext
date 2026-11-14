@@ -209,6 +209,7 @@ const DOCUTILS_DIRECTIVES = new Set([
 	"role",
 	"rubric",
 	"sectnum",
+	"section-numbering",
 	"sidebar",
 	"table",
 	"tip",
@@ -218,6 +219,30 @@ const DOCUTILS_DIRECTIVES = new Set([
 	"warning",
 ]);
 
+const DOCUTILS_ROLES = new Set([
+	"abbreviation",
+	"ab",
+	"acronym",
+	"ac",
+	"code",
+	"emphasis",
+	"literal",
+	"math",
+	"pep-reference",
+	"pep",
+	"rfc-reference",
+	"rfc",
+	"strong",
+	"subscript",
+	"sub",
+	"superscript",
+	"sup",
+	"title-reference",
+	"title",
+	"t",
+	"raw",
+]);
+
 const DIRECTIVE_PATTERN = /^\s*\.\.\s+([a-z][a-z\d.-]*)::/gim;
 const ROLE_PATTERN = /:([a-z][a-z\d.-]*):`/gi;
 const ROLE_DEFINITION_PATTERN =
@@ -225,13 +250,16 @@ const ROLE_DEFINITION_PATTERN =
 
 function isWebComponentName(name: string): boolean {
 	return (
-		HTML_ELEMENTS.has(name) ||
-		(!DOCUTILS_DIRECTIVES.has(name) && name.includes("-"))
+		!DOCUTILS_DIRECTIVES.has(name) &&
+		(HTML_ELEMENTS.has(name) || name.includes("-"))
 	);
 }
 
 function isInlineWebComponentName(name: string): boolean {
-	return INLINE_HTML_ELEMENTS.has(name) || name.includes("-");
+	return (
+		!DOCUTILS_ROLES.has(name) &&
+		(INLINE_HTML_ELEMENTS.has(name) || name.includes("-"))
+	);
 }
 
 /** Returns direct HTML and custom-element directive names found in a source. */
