@@ -66,3 +66,30 @@ it("leaves explicit MathML output intact and skips documents without formulas", 
 	expect(root.querySelector("math mi")?.textContent).toBe("x");
 	expect(root.querySelector("[data-mathjax-tex]")).toBeNull();
 });
+
+// Docutils wraps display directives in equation*, even when their source
+// already contains a complete AMS environment. MathJax must receive only one.
+it.each([
+	"equation",
+	"align",
+	"alignat",
+	"flalign",
+	"gather",
+	"multline",
+	"equation*",
+])(
+	"unwraps Docutils around the %s environment and preserves tags and anchors",
+	async (environment) => {
+		const source = `\\begin{${environment}}x=y\\tag{3}\\end{${environment}}`;
+		const root = document.createElement("div");
+		const formula = document.createElement("div");
+		formula.className = "math";
+		formula.id = "equation-3";
+		formula.textContent = `\\begin{equation*}\n${source}\n\\end{equation*}`;
+		root.append(formula);
+		await renderRestructuredTextMath(root);
+		expect(formula.getAttribute("data-mathjax-tex")).toBe(source);
+		expect(formula.getAttribute("data-mathjax-display")).toBe("true");
+		expect(formula.id).toBe("equation-3");
+	},
+);

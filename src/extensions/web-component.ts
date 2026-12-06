@@ -174,6 +174,10 @@ const INLINE_HTML_ELEMENTS = new Set([
 // These names belong to Docutils. Some are also valid HTML elements or contain
 // a hyphen, so they must not be replaced by the generic component directive.
 const DOCUTILS_DIRECTIVES = new Set([
+	"heading-level",
+	"heading-levels",
+	"list-options",
+	"media",
 	"admonition",
 	"attention",
 	"caution",

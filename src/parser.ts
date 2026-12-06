@@ -1,4 +1,14 @@
-import { reportToolLoaded } from "@tp/tp-utilities";
+import {
+	applyNativeAttributes,
+	applyNativeContainers,
+	applyNativeMedia,
+	applyNativePresentation,
+	applyTableBorders,
+	applyTableWidths,
+	extractNativeNumbering,
+	numberDocumentHtml,
+	reportToolLoaded,
+} from "@tp/tp-utilities";
 import {
 	findWebComponentDirectives,
 	findWebComponentRoles,
@@ -39,6 +49,10 @@ export interface TpRestructuredTextDoctestResult {
 }
 
 export interface TpRestructuredTextOptions {
+	/** Maximum initialization wait in milliseconds; defaults to 60 seconds. */
+	initializationTimeout?: number;
+	/** Maximum package-loading wait in milliseconds; defaults to 60 seconds. */
+	packageTimeout?: number;
 	pyodideUrl?: string;
 	indexURL?: string;
 	packages?: string[];
@@ -50,6 +64,36 @@ export interface TpRestructuredTextOptions {
 let scriptPromise: Promise<void> | undefined;
 let runtimePromise: Promise<PyodideInterface> | undefined;
 let conversionQueue = Promise.resolve();
+let packageRetry = 0;
+
+/** Bound each script request so a stalled CDN cannot block the conversion queue forever. */
+const SCRIPT_LOAD_TIMEOUT = 15_000;
+
+function requestScript(url: string): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const script = document.createElement("script");
+		const finish = (error?: Error) => {
+			clearTimeout(timer);
+			script.removeEventListener("load", loaded);
+			script.removeEventListener("error", failed);
+			if (error) {
+				script.remove();
+				reject(error);
+			} else resolve();
+		};
+		const loaded = () => finish();
+		const failed = () =>
+			finish(new Error(`Unable to load Pyodide from ${url}.`));
+		const timer = setTimeout(
+			() => finish(new Error(`Timed out loading Pyodide from ${url}.`)),
+			SCRIPT_LOAD_TIMEOUT,
+		);
+		script.src = url;
+		script.addEventListener("load", loaded);
+		script.addEventListener("error", failed);
+		document.head.append(script);
+	});
+}
 
 function loadScript(url: string): Promise<void> {
 	if (typeof document === "undefined") {
@@ -58,18 +102,19 @@ function loadScript(url: string): Promise<void> {
 	if (window.loadPyodide !== undefined) return Promise.resolve();
 	if (scriptPromise !== undefined) return scriptPromise;
 
-	scriptPromise = new Promise((resolve, reject) => {
-		const script = document.createElement("script");
-		script.src = url;
-		script.addEventListener("load", () => resolve(), { once: true });
-		script.addEventListener(
-			"error",
-			() => reject(new Error(`Unable to load Pyodide from ${url}.`)),
-			{ once: true },
-		);
-		document.head.append(script);
-	});
-
+	scriptPromise = requestScript(url)
+		.catch(() => {
+			// A late first response may already have installed the factory.
+			if (window.loadPyodide !== undefined) return;
+			// WebKit can coalesce a second script with the still-pending first request.
+			const retryUrl = new URL(url, document.baseURI);
+			retryUrl.searchParams.set("tp-retry", String(Date.now()));
+			return requestScript(retryUrl.href);
+		})
+		.catch((error: unknown) => {
+			scriptPromise = undefined;
+			throw error;
+		});
 	return scriptPromise;
 }
 
@@ -83,14 +128,123 @@ async function getRuntime(
 		const loadPyodide = window.loadPyodide as LoadPyodide | undefined;
 		if (loadPyodide === undefined)
 			throw new Error("Pyodide did not initialize.");
-		const runtime = await loadPyodide({
+		const timeout = options.initializationTimeout ?? 60_000;
+		if (!Number.isFinite(timeout) || timeout <= 0)
+			throw new RangeError(
+				"initializationTimeout must be a positive finite duration.",
+			);
+		const initializing = loadPyodide({
 			indexURL: options.indexURL ?? DEFAULT_INDEX_URL,
+		});
+		// Pyodide 0.29.3 can log a WASM network error without settling initialization.
+		// Do not retain that pending promise as the shared runtime indefinitely.
+		const runtime = await new Promise<PyodideInterface>((resolve, reject) => {
+			const timer = setTimeout(
+				() =>
+					reject(
+						new Error(
+							`Pyodide initialization timed out after ${timeout} ms. Check the connection and retry the conversion.`,
+						),
+					),
+				timeout,
+			);
+			initializing.then(
+				(value) => {
+					clearTimeout(timer);
+					resolve(value);
+				},
+				(error) => {
+					clearTimeout(timer);
+					reject(error);
+				},
+			);
 		});
 		reportToolLoaded("pyodide", "Pyodide", runtime.version);
 		return runtime;
-	})();
+	})().catch((error: unknown) => {
+		// A transient initialization failure must not poison subsequent conversions.
+		runtimePromise = undefined;
+		throw error;
+	});
 
 	return runtimePromise;
+}
+
+/** Fetch retry archives independently of a still-pending browser request. */
+async function loadRequiredPackages(
+	runtime: PyodideInterface,
+	options: TpRestructuredTextOptions,
+	controller: AbortController,
+): Promise<void> {
+	const signal = controller.signal;
+	const required = ["docutils", "pygments"];
+	if (packageRetry === 0 || runtime.lockfile === undefined) {
+		await runtime.loadPackage([...required, ...(options.packages ?? [])]);
+		return;
+	}
+	const installed = new Set(
+		Object.keys(runtime.loadedPackages ?? {}).map((name) => name.toLowerCase()),
+	);
+	const urls: string[] = [];
+	const release = () => {
+		for (const url of urls) URL.revokeObjectURL(url);
+	};
+	signal.addEventListener("abort", release, { once: true });
+	try {
+		const archives = await Promise.all(
+			required
+				.filter((name) => !installed.has(name))
+				.map(async (name) => {
+					const entry = runtime.lockfile?.packages[name];
+					if (!entry || !/^[a-f0-9]{64}$/i.test(entry.sha256))
+						throw new Error(`Missing integrity metadata for ${name}.`);
+					const base = new URL(
+						options.indexURL ?? DEFAULT_INDEX_URL,
+						document.baseURI,
+					).href;
+					const url = new URL(
+						entry.file_name,
+						base.endsWith("/") ? base : `${base}/`,
+					);
+					const filename = url.pathname.split("/").at(-1);
+					if (!filename?.endsWith(".whl"))
+						throw new Error(`Invalid wheel filename for ${name}.`);
+					url.searchParams.set("tp-retry", `${Date.now()}-${packageRetry}`);
+					const digest =
+						entry.sha256
+							.match(/../g)
+							?.map((byte) => Number.parseInt(byte, 16)) ?? [];
+					const response = await fetch(url.href, {
+						signal,
+						integrity: `sha256-${btoa(String.fromCharCode(...digest))}`,
+					});
+					if (!response.ok)
+						throw new Error(
+							`Unable to download ${name}: HTTP ${response.status}.`,
+						);
+					const bytes = await response.arrayBuffer();
+					signal.throwIfAborted();
+					const blobUrl = URL.createObjectURL(
+						new Blob([bytes], { type: "application/zip" }),
+					);
+					urls.push(blobUrl);
+					// Pyodide recognizes the wheel name after the fragment's slash; fetch
+					// ignores the fragment and reads the already integrity-checked bytes.
+					return `${blobUrl}#/${filename}`;
+				}),
+		);
+		signal.throwIfAborted();
+		await runtime.loadPackage([
+			...archives,
+			...(options.packages ?? []).filter((name) => !required.includes(name)),
+		]);
+	} catch (error) {
+		controller.abort();
+		throw error;
+	} finally {
+		signal.removeEventListener("abort", release);
+		release();
+	}
 }
 
 function readPythonString(value: unknown): string {
@@ -122,14 +276,59 @@ export class TpRestructuredTextParser {
 	}
 
 	private async process(source: string): Promise<TpRestructuredTextResult> {
+		const numbering = extractNativeNumbering(source, "restructuredtext");
+		source = numbering.source;
 		const options = this.options;
 		const operation = conversionQueue.then(async () => {
 			const pyodide = await getRuntime(options);
-			await pyodide.loadPackage([
-				"docutils",
-				"pygments",
-				...(options.packages ?? []),
-			]);
+			const timeout = options.packageTimeout ?? 60_000;
+			if (!Number.isFinite(timeout) || timeout <= 0)
+				throw new RangeError(
+					"packageTimeout must be a positive finite duration.",
+				);
+			const generation = runtimePromise;
+			const controller = new AbortController();
+			const loading = loadRequiredPackages(pyodide, options, controller);
+			await new Promise<void>((resolve, reject) => {
+				const timer = setTimeout(() => {
+					// The old loader can retain its lock and continue modifying its filesystem.
+					// Retry on a fresh runtime, never concurrently on that same instance.
+					if (runtimePromise === generation) {
+						runtimePromise = undefined;
+						packageRetry++;
+					}
+					controller.abort();
+					reject(
+						new Error(
+							`Python package loading timed out after ${timeout} ms. Check the connection and retry the conversion.`,
+						),
+					);
+				}, timeout);
+				loading.then(
+					() => {
+						clearTimeout(timer);
+						resolve();
+					},
+					(error) => {
+						clearTimeout(timer);
+						reject(error);
+					},
+				);
+			});
+			// loadPackage may resolve after reporting a failed download. Do not import
+			// Docutils before Pygments is installed: it caches the missing colorizer.
+			const installed = new Set(
+				Object.keys(pyodide.loadedPackages ?? {}).map((name) =>
+					name.toLowerCase(),
+				),
+			);
+			const missing = ["docutils", "pygments"].filter(
+				(name) => pyodide.loadedPackages !== undefined && !installed.has(name),
+			);
+			if (missing.length > 0)
+				throw new Error(
+					`Unable to load Python packages: ${missing.join(", ")}. Check the connection and retry the conversion.`,
+				);
 			for (const name of ["docutils", "pygments", ...(options.packages ?? [])])
 				reportToolLoaded(`python-${name}`, name);
 			const settings = {
@@ -160,11 +359,23 @@ export class TpRestructuredTextParser {
 				JSON.stringify(componentRoleNames),
 			);
 			pyodide.globals.set("tp_rst_doctest", options.doctest === true);
+			pyodide.globals.set("tp_rst_result", "");
 
 			try {
 				await pyodide.runPythonAsync(CONVERT_PYTHON);
 				const result = readPythonString(pyodide.globals.get("tp_rst_result"));
-				return JSON.parse(result) as TpRestructuredTextResult;
+				const converted = JSON.parse(result) as TpRestructuredTextResult;
+				converted.html = applyNativeAttributes(
+					applyNativeMedia(
+						applyNativeContainers(
+							applyNativePresentation(
+								applyTableBorders(applyTableWidths(converted.html)),
+							),
+						),
+					),
+				);
+				converted.html = numberDocumentHtml(converted.html, numbering.config);
+				return converted;
 			} finally {
 				pyodide.globals.delete("tp_rst_source");
 				pyodide.globals.delete("tp_rst_settings");

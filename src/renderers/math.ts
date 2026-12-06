@@ -16,7 +16,12 @@ export async function renderRestructuredTextMath(
 		const source = formula.textContent?.trim() ?? "";
 		formula.setAttribute(
 			"data-mathjax-tex",
-			source.replace(/^\\[([]|\\[)\]]$/g, ""),
+			source
+				.replace(/^\\[([]|\\[)\]]$/g, "")
+				.replace(
+					/^\\begin\{equation\*\}\s*([\s\S]*?)\s*\\end\{equation\*\}$/,
+					"$1",
+				),
 		);
 		formula.setAttribute(
 			"data-mathjax-display",

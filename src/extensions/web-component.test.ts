@@ -6,6 +6,11 @@ import {
 } from "./web-component.js";
 
 describe("findWebComponentDirectives", () => {
+	it("recognizes the HTML table alias without overriding Docutils table", () => {
+		expect(
+			findWebComponentDirectives(".. table:: Caption\n\n.. html-table::\n"),
+		).toEqual(["html-table"]);
+	});
 	it("finds standard HTML and custom-element directives", () => {
 		const source = `
 .. div::

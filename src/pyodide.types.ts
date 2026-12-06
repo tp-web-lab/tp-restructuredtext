@@ -5,6 +5,11 @@ export interface PyProxy {
 
 export interface PyodideInterface {
 	version?: string;
+	/** Public Pyodide registry of successfully installed packages. */
+	loadedPackages?: Record<string, string>;
+	lockfile?: {
+		packages: Record<string, { file_name: string; sha256: string }>;
+	};
 	loadPackage(packages: string | string[]): Promise<void>;
 	runPythonAsync(code: string): Promise<unknown>;
 	globals: {
