@@ -6,6 +6,7 @@ import {
 	applyTableBorders,
 	applyTableWidths,
 	extractNativeNumbering,
+	type NumberingRule,
 	numberDocumentHtml,
 	reportToolLoaded,
 } from "@tp/tp-utilities";
@@ -49,6 +50,8 @@ export interface TpRestructuredTextDoctestResult {
 }
 
 export interface TpRestructuredTextOptions {
+	/** Document-local display equation numbering. A source directive overrides this default. */
+	equationNumbering?: NumberingRule;
 	/** Maximum initialization wait in milliseconds; defaults to 60 seconds. */
 	initializationTimeout?: number;
 	/** Maximum package-loading wait in milliseconds; defaults to 60 seconds. */
@@ -277,6 +280,7 @@ export class TpRestructuredTextParser {
 
 	private async process(source: string): Promise<TpRestructuredTextResult> {
 		const numbering = extractNativeNumbering(source, "restructuredtext");
+		numbering.config.equation ??= this.options.equationNumbering;
 		source = numbering.source;
 		const options = this.options;
 		const operation = conversionQueue.then(async () => {

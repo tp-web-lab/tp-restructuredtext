@@ -93,3 +93,28 @@ it.each([
 		expect(formula.id).toBe("equation-3");
 	},
 );
+
+it("keeps equation numbers outside the formula when preparing Docutils math for MathJax", async () => {
+	const { extractNativeNumbering, numberDocumentHtml } = await import(
+		"@tp/tp-utilities"
+	);
+	const { config, source } = extractNativeNumbering(
+		".. equation-numbering::\n   :prefix: 2.\n\n.. math:: x=y",
+		"restructuredtext",
+	);
+	expect(source.trim()).toBe(".. math:: x=y");
+	const root = document.createElement("div");
+	root.innerHTML = numberDocumentHtml(
+		'<span class="math">x</span><div class="math unnumbered">y</div><div class="math">x=y</div>',
+		config,
+	);
+	await renderRestructuredTextMath(root);
+	const marker = root.querySelector('[data-object-number="equation"]');
+	expect(marker?.textContent).toBe("(2.1)");
+	expect(marker?.previousElementSibling?.getAttribute("data-mathjax-tex")).toBe(
+		"x=y",
+	);
+	expect(root.querySelectorAll('[data-object-number="equation"]')).toHaveLength(
+		1,
+	);
+});

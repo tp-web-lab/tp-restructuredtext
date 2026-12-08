@@ -204,7 +204,7 @@ The TP `tp-empty=true` option on an inline span/role consumes its required sourc
 
 ## Automatic numbering and conversion
 
-Automatic numbering retains document-local decimal section, figure, table and code counters during conversion. New headings and captioned objects are numbered from the retained counters. Convert back to Markdown to recover editable counter settings. Arbitrary TeX counter programs, alphabetic formats, per-chapter object resets and nested numbering scopes are outside this subset.
+Automatic numbering retains document-local decimal section, figure, table and code counters during conversion. New headings and captioned objects are numbered from the retained counters. Convert back to Markdown to recover editable counter settings. Object series restart at each h1 by default. Set `within` to a heading level (1–6) or to `false` for one sequence per page.
 
 See the Automatic numbering section in the language documentation for native declarations and TP options. The semantic HTML includes a non-visible `template[data-tp-numbering]` and identifiable generated labels. Conversion retains the rules; HTML exports include a standalone runtime. Labels typed as ordinary text are never inferred to be automatic.
 
@@ -238,3 +238,27 @@ Pyodide and Docutils are initialized lazily and shared by conversions in the sam
 Runtime initialization, including WebAssembly loading and compilation, has a separate 60-second deadline. Set `initializationTimeout` (a positive finite duration in milliseconds) in parser options for slower networks, for example `new TpRestructuredTextParser({ initializationTimeout: 120_000 })`. An initialization timeout rejects the conversion and frees the queue; a new conversion retries initialization on the same parser. A late result from the old attempt is ignored. This bounds the caller’s wait; it does not cancel the internal Pyodide operation or guarantee that its remaining requests stop. The package batch has its own 60-second deadline, configurable with `packageTimeout` in milliseconds (positive and finite). For example, `new TpRestructuredTextParser({ packageTimeout: 120_000 })` allows slower downloads. A package timeout discards the shared runtime: the next conversion on the same parser initializes a fresh runtime and reloads the packages, so it cannot be blocked by the old installer lock. After a package timeout, retry downloads for missing Docutils and Pygments use distinct URLs with a `tp-retry` query parameter to avoid reusing a pending browser response. The browser verifies their SHA-256 against the runtime lockfile before installation through temporary Blob URLs. Custom package servers must accept that query parameter. Controlled retry downloads are aborted on failure or deadline expiry and temporary URLs are released. The old internal download is not cancelled; its late completion or rejection does not execute conversion code or replace the new runtime. Their duration still depends on the network, browser and cache. Removing a timed-out script is not a guarantee that the browser cancels its network request; a late factory is reused before starting another request. This recovery does not rerun arbitrary Python code or doctests.
 
 Before executing any Docutils conversion, the parser verifies that both `docutils` and `pygments` appear in Pyodide’s public installed-package registry (package names are compared case-insensitively, including `Pygments`). Pyodide can resolve `loadPackage()` after a failed download. Such failures now reject the conversion with the missing package name, before Docutils can cache an unavailable colorizer. After a settled download error, retrying the same parser loads the missing package and preserves the usable runtime and packages already installed. After a package timeout, the retry uses a fresh runtime instead.
+
+### Automatic equation numbering
+
+Place the TP directive before your display math blocks:
+
+```rst
+.. equation-numbering::
+
+.. math:: E = mc^2
+
+.. math:: F = ma
+```
+
+The equations receive (1) and (2). Each document has its own counter. The directive accepts `:start:`, `:prefix:` and `:label:`. JavaScript callers can supply `{ equationNumbering: { enabled: true } }` to the parser constructor. An explicit directive takes precedence. Inline math, blocks marked `unnumbered` and formulas with an explicit TeX tag are skipped.
+
+### Author-defined numbering series
+
+To number every musical score in document order, declare a series once:
+
+```rst
+.. tp-numbering:: {"score":{"label":"Partition","selector":"tp-abc-music"}}
+```
+
+Each series has its own counter. Use a CSS selector to match objects automatically or mark individual objects with `data-numbering="score"`. See the [shared numbering rules](https://github.com/tp-web-lab/tp-utilities#automatic-document-numbering) for captions, exclusions and built-in series.
