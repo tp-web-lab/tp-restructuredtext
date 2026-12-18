@@ -22,7 +22,8 @@
 	},
 	"files": [
 		"dist",
-		"README.md"
+		"README.md",
+		"LICENSE"
 	],
 	"scripts": {
 		"dev": "vite dev",
@@ -40,7 +41,7 @@
 		"documentation",
 		"web-components"
 	],
-	"license": "MIT",
+	"license": "EUPL-1.2",
 	"dependencies": {
 		"@tp/tp-markdown": "workspace:*",
 		"@tp/tp-utilities": "workspace:*"

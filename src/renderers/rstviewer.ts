@@ -1,12 +1,17 @@
 import { TpRestructuredTextParser } from "../parser.js";
 import { renderRestructuredTextMath } from "./math.js";
 
+/** Settings for initializing embedded reStructuredText viewers. */
 export interface RstViewerRuntimeOptions {
+	/** Parser shared by the viewers. Omit to create a parser with default settings. */
 	parser?: TpRestructuredTextParser;
 }
 
+/** A selectable source example in an embedded viewer. */
 export interface RstViewerExample {
+	/** Title displayed in the example selector. */
 	label: string;
+	/** Dedented reStructuredText content. */
 	source: string;
 }
 
@@ -65,7 +70,12 @@ const CSS = `
 }
 `;
 
-/** Hydrates all rstviewer placeholders below a DOM root. */
+/**
+ * Initialize viewer placeholders after inserting converted HTML into the DOM.
+ * @param root Parent of the viewer placeholders.
+ * @param options Settings for the parser used to render the examples.
+ * @returns A promise that resolves once the initial previews are ready.
+ */
 export async function renderRstViewers(
 	root: ParentNode,
 	options: RstViewerRuntimeOptions = {},
@@ -77,6 +87,7 @@ export async function renderRstViewers(
 	}
 }
 
+/** Initialize an embedded viewer once and connect its controls. */
 async function hydrate(
 	element: HTMLElement,
 	parser: TpRestructuredTextParser,
@@ -114,6 +125,7 @@ async function hydrate(
 		});
 	}
 
+	/** Refresh the selected source and output panes. */
 	const update = async (): Promise<void> => {
 		sourcePane.replaceChildren(
 			createCodeBlock(current.source, "restructuredtext"),
@@ -139,7 +151,11 @@ async function hydrate(
 	await update();
 }
 
-/** Extracts `.. example:: Label` blocks from rstviewer verbatim content. */
+/**
+ * Split viewer content at named example directives.
+ * @param source Verbatim body of an rstviewer directive.
+ * @returns Labeled examples, or one example containing the entire trimmed source.
+ */
 export function extractRstViewerExamples(source: string): RstViewerExample[] {
 	const lines = source.split("\n");
 	const examples: RstViewerExample[] = [];
@@ -166,6 +182,7 @@ export function extractRstViewerExamples(source: string): RstViewerExample[] {
 		: [{ label: "Example", source: source.trim() }];
 }
 
+/** Remove indentation common to the nonempty lines of an example. */
 function dedent(lines: string[]): string {
 	while (lines[0]?.trim() === "") lines.shift();
 	while (lines.at(-1)?.trim() === "") lines.pop();
@@ -179,6 +196,7 @@ function dedent(lines: string[]): string {
 		.join("\n");
 }
 
+/** Build a menu of the named examples in document order. */
 function createExampleSelect(examples: RstViewerExample[]): HTMLSelectElement {
 	const select = document.createElement("select");
 	select.className = "tp-rstviewer-example";
@@ -192,6 +210,7 @@ function createExampleSelect(examples: RstViewerExample[]): HTMLSelectElement {
 	return select;
 }
 
+/** Display the source as literal text in a language-tagged code block. */
 function createCodeBlock(source: string, language: string): HTMLElement {
 	const pre = document.createElement("pre");
 	const code = document.createElement("code");
@@ -201,6 +220,7 @@ function createCodeBlock(source: string, language: string): HTMLElement {
 	return pre;
 }
 
+/** Activate scripts in the rendered output when explicitly enabled. */
 function executeScripts(root: ParentNode): void {
 	for (const previous of root.querySelectorAll("script")) {
 		if (previous.type.trim().toLowerCase().startsWith("tp/")) continue;
@@ -214,6 +234,7 @@ function executeScripts(root: ParentNode): void {
 	}
 }
 
+/** Install the viewer stylesheet once per document. */
 function ensureStyles(root: ParentNode): void {
 	const ownerDocument =
 		root instanceof Document ? root : (root.ownerDocument ?? document);
@@ -224,6 +245,7 @@ function ensureStyles(root: ParentNode): void {
 	ownerDocument.head.append(style);
 }
 
+/** Resolve the visible panes, defaulting to both. */
 function readLayout(value: string): "both" | "source" | "output" {
 	return value === "source" || value === "output" ? value : "both";
 }

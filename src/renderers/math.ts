@@ -1,4 +1,8 @@
-/** Renders Docutils TeX and explicit AsciiMath with the shared MathJax 4 SVG runtime. */
+/**
+ * Typeset Docutils math nodes with MathJax 4 and SVG output.
+ * @param root DOM subtree containing the converted fragment.
+ * @returns A promise that resolves after typesetting, or immediately if no formulas are present.
+ */
 export async function renderRestructuredTextMath(
 	root: ParentNode,
 ): Promise<void> {

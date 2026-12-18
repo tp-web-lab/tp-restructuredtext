@@ -252,6 +252,7 @@ const ROLE_PATTERN = /:([a-z][a-z\d.-]*):`/gi;
 const ROLE_DEFINITION_PATTERN =
 	/^\s*\.\.\s+role::\s+[a-z][a-z\d.-]*\(([a-z][a-z\d.-]*)\)/gim;
 
+/** Accept supported HTML and custom element names while reserving Docutils directives. */
 function isWebComponentName(name: string): boolean {
 	return (
 		!DOCUTILS_DIRECTIVES.has(name) &&
@@ -259,6 +260,7 @@ function isWebComponentName(name: string): boolean {
 	);
 }
 
+/** Recognize inline HTML and custom element names without replacing built-in roles. */
 function isInlineWebComponentName(name: string): boolean {
 	return (
 		!DOCUTILS_ROLES.has(name) &&
@@ -266,7 +268,11 @@ function isInlineWebComponentName(name: string): boolean {
 	);
 }
 
-/** Returns direct HTML and custom-element directive names found in a source. */
+/**
+ * Find HTML and custom element directives outside the reserved Docutils names.
+ * @param source reStructuredText source, including any document directives.
+ * @returns Unique lower-case directive names in order of appearance.
+ */
 export function findWebComponentDirectives(source: string): string[] {
 	const names = new Set<string>();
 
@@ -280,7 +286,11 @@ export function findWebComponentDirectives(source: string): string[] {
 	return [...names];
 }
 
-/** Returns direct and base inline component role names found in a source. */
+/**
+ * Find inline HTML and custom element roles, including base roles in role definitions.
+ * @param source reStructuredText source, including any document directives.
+ * @returns Unique lower-case element names, excluding built-in Docutils roles.
+ */
 export function findWebComponentRoles(source: string): string[] {
 	const names = new Set<string>();
 

@@ -21,34 +21,55 @@ const DEFAULT_PYODIDE_VERSION = "v0.29.3";
 const DEFAULT_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/${DEFAULT_PYODIDE_VERSION}/full/`;
 const DEFAULT_PYODIDE_URL = `${DEFAULT_INDEX_URL}pyodide.js`;
 
+/** One node in the serializable Docutils syntax tree. */
 export interface TpRestructuredTextNode {
+	/** Docutils node class, such as document, paragraph or Text. */
 	type: string;
+	/** Docutils attributes such as IDs and classes. Text leaves omit this field. */
 	attributes: Record<string, unknown>;
+	/** Text stored on a leaf node. */
 	source?: string;
+	/** Child nodes in document order, omitted on leaves. */
 	children?: TpRestructuredTextNode[];
 }
 
+/** Output of {@link TpRestructuredTextParser.renderDocument}. */
 export interface TpRestructuredTextResult {
+	/** Converted HTML5 fragment with TP presentation and numbering applied. */
 	html: string;
+	/** Root node of the Docutils document tree. */
 	ast: TpRestructuredTextNode;
+	/** Python test report, present when doctest execution is enabled. */
 	doctest?: TpRestructuredTextDoctestResult;
 }
 
+/** Results for one Python doctest block. */
 export interface TpRestructuredTextDoctestBlockResult {
+	/** Zero-based position among doctest blocks in source order. */
 	index: number;
+	/** Number of Python examples executed. */
 	attempted: number;
+	/** Number of examples that produced the expected result. */
 	passed: number;
+	/** Number of examples that failed their checks. */
 	failed: number;
+	/** Diagnostic text captured from the Python test runner. */
 	output: string;
 }
 
+/** Totals for all doctest blocks in a single document. */
 export interface TpRestructuredTextDoctestResult {
+	/** Number of Python examples executed. */
 	attempted: number;
+	/** Number of examples that produced the expected result. */
 	passed: number;
+	/** Number of examples that failed their checks. */
 	failed: number;
+	/** Individual reports in source order. */
 	blocks: TpRestructuredTextDoctestBlockResult[];
 }
 
+/** Runtime, Docutils and extension settings. Parser instances share the first initialized Pyodide runtime. */
 export interface TpRestructuredTextOptions {
 	/** Document-local display equation numbering. A source directive overrides this default. */
 	equationNumbering?: NumberingRule;
@@ -56,11 +77,17 @@ export interface TpRestructuredTextOptions {
 	initializationTimeout?: number;
 	/** Maximum package-loading wait in milliseconds; defaults to 60 seconds. */
 	packageTimeout?: number;
+	/** URL of the Pyodide loader. Defaults to pyodide.js from jsDelivr, version 0.29.3. */
 	pyodideUrl?: string;
+	/** Base directory for Pyodide assets. Use the same version as the loader. */
 	indexURL?: string;
+	/** Extra Python packages to load in addition to Docutils and Pygments. */
 	packages?: string[];
+	/** Docutils setting overrides. Raw markup is enabled and file insertion is disabled by default. */
 	settings?: Record<string, unknown>;
+	/** Recognize HTML and custom-element directives and roles. Defaults to true. */
 	webComponents?: boolean;
+	/** Execute Python doctest blocks. Defaults to false. Enable only for trusted input. */
 	doctest?: boolean;
 }
 
@@ -72,9 +99,11 @@ let packageRetry = 0;
 /** Bound each script request so a stalled CDN cannot block the conversion queue forever. */
 const SCRIPT_LOAD_TIMEOUT = 15_000;
 
+/** Load a Pyodide script with a bounded wait and remove the failed element. */
 function requestScript(url: string): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const script = document.createElement("script");
+		/** Clear the timeout and settle the script request once. */
 		const finish = (error?: Error) => {
 			clearTimeout(timer);
 			script.removeEventListener("load", loaded);
@@ -84,7 +113,9 @@ function requestScript(url: string): Promise<void> {
 				reject(error);
 			} else resolve();
 		};
+		/** Resolve the pending script request. */
 		const loaded = () => finish();
+		/** Report a failed download with the requested URL. */
 		const failed = () =>
 			finish(new Error(`Unable to load Pyodide from ${url}.`));
 		const timer = setTimeout(
@@ -98,6 +129,7 @@ function requestScript(url: string): Promise<void> {
 	});
 }
 
+/** Share a single loader request and allow a later retry after failure. */
 function loadScript(url: string): Promise<void> {
 	if (typeof document === "undefined") {
 		return Promise.reject(new Error("Pyodide requires a browser document."));
@@ -121,6 +153,7 @@ function loadScript(url: string): Promise<void> {
 	return scriptPromise;
 }
 
+/** Initialize the shared Python runtime on the first conversion. */
 async function getRuntime(
 	options: TpRestructuredTextOptions,
 ): Promise<PyodideInterface> {
@@ -189,6 +222,7 @@ async function loadRequiredPackages(
 		Object.keys(runtime.loadedPackages ?? {}).map((name) => name.toLowerCase()),
 	);
 	const urls: string[] = [];
+	/** Release temporary URLs created for Python package archives. */
 	const release = () => {
 		for (const url of urls) URL.revokeObjectURL(url);
 	};
@@ -250,6 +284,7 @@ async function loadRequiredPackages(
 	}
 }
 
+/** Read the serialized result and release its Python proxy when necessary. */
 function readPythonString(value: unknown): string {
 	if (typeof value === "string") return value;
 	if (
@@ -266,18 +301,38 @@ function readPythonString(value: unknown): string {
 	throw new TypeError("Docutils conversion did not return a JSON string.");
 }
 
-/** Browser parser and HTML renderer backed by Pyodide and Docutils. */
+/**
+ * Parse reStructuredText in the browser with Docutils running in Pyodide.
+ * @example
+ * ```ts
+ * import { TpRestructuredTextParser } from "@tp/tp-restructuredtext";
+ * const parser = new TpRestructuredTextParser({ settings: { raw_enabled: false } });
+ * const { ast, html } = await parser.renderDocument("Hello, **Docutils**!");
+ * console.log(ast.type, html);
+ * ```
+ */
 export class TpRestructuredTextParser {
+	/** Settings applied to subsequent conversions. */
 	public options: TpRestructuredTextOptions;
 
+	/**
+	 * Create a parser. The first conversion initializes Pyodide.
+	 * @param options Initial conversion and runtime settings.
+	 */
 	public constructor(options: TpRestructuredTextOptions = {}) {
 		this.options = { ...options };
 	}
 
+	/**
+	 * Shallowly merge settings into this parser. A new settings object replaces the previous one.
+	 * @param options Overrides for subsequent conversions.
+	 * @returns No value. This updates the current instance.
+	 */
 	public configure(options: TpRestructuredTextOptions): void {
 		this.options = { ...this.options, ...options };
 	}
 
+	/** Serialize conversions on the shared Python runtime and release document globals after each call. */
 	private async process(source: string): Promise<TpRestructuredTextResult> {
 		const numbering = extractNativeNumbering(source, "restructuredtext");
 		numbering.config.equation ??= this.options.equationNumbering;
@@ -397,24 +452,44 @@ export class TpRestructuredTextParser {
 		return operation;
 	}
 
-	/** Converts source and returns its HTML, syntax tree, and optional doctest result. */
+	/**
+	 * Obtain the tree, HTML and optional doctest report in one pass.
+	 * @param source reStructuredText source, including any document directives.
+	 * @returns The full result, with a doctest report only when enabled.
+	 * @throws If the Python runtime or a required package cannot load, or conversion fails.
+	 */
 	public async renderDocument(
 		source: string,
 	): Promise<TpRestructuredTextResult> {
 		return this.process(source);
 	}
 
-	/** Parses source into a JSON-compatible Docutils syntax tree. */
+	/**
+	 * Parse the source into a JSON-compatible Docutils tree.
+	 * @param source reStructuredText source, including any document directives.
+	 * @returns The root document node with its descendants.
+	 * @throws If the Python runtime or a required package cannot load, or conversion fails.
+	 */
 	public async parse(source: string): Promise<TpRestructuredTextNode> {
 		return (await this.process(source)).ast;
 	}
 
-	/** Converts source to an HTML5 document fragment. */
+	/**
+	 * Render the source with the same settings as {@link convert}.
+	 * @param source reStructuredText source, including any document directives.
+	 * @returns The rendered HTML fragment.
+	 * @throws If the Python runtime or a required package cannot load, or conversion fails.
+	 */
 	public async render(source: string): Promise<string> {
 		return (await this.process(source)).html;
 	}
 
-	/** Alias of render. */
+	/**
+	 * Convert the source to an HTML5 fragment.
+	 * @param source reStructuredText source, including any document directives.
+	 * @returns The HTML fragment for insertion into the host page.
+	 * @throws If the Python runtime or a required package cannot load, or conversion fails.
+	 */
 	public async convert(source: string): Promise<string> {
 		return this.render(source);
 	}
