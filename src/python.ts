@@ -1,3 +1,5 @@
+import { LOREM_PYTHON } from "./extensions/lorem.js";
+
 export const CONVERT_PYTHON = `
 import html
 import json
@@ -13,6 +15,8 @@ from docutils.parsers.rst import Directive, directives, roles
 from docutils.parsers.rst.directives.body import MathBlock
 
 from docutils.parsers.rst.directives.tables import ListTable, RSTTable
+
+${LOREM_PYTHON}
 
 def cell_alignments(value):
     result = {}
